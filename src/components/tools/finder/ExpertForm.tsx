@@ -62,8 +62,8 @@ export function ExpertForm({
               <Field label={t("plate")} name="plate" required>
                 <input id="f-plate" name="plate" required maxLength={40} className="input uppercase placeholder:normal-case" placeholder={t("platePlaceholder")} autoComplete="off" />
               </Field>
-              <Field label={t("carModel")} name="car_model">
-                <input id="f-car_model" name="car_model" maxLength={160} className="input" placeholder={t("carModelPlaceholder")} />
+              <Field label={t("carModel")} name="car_model" required>
+                <input id="f-car_model" name="car_model" required minLength={8} maxLength={160} pattern=".*\S+\s+\S+.*" title={t("carModelPlaceholder")} className="input" placeholder={t("carModelPlaceholder")} />
               </Field>
               <Field label={t("name")} name="name" required>
                 <input id="f-name" name="name" required maxLength={120} className="input" autoComplete="name" />

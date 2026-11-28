@@ -76,3 +76,31 @@ export function checkInquirySpam(input: {
   if (isRuPhone(input.phone) && RU_MAIL.test((input.email ?? "").trim())) return { spam: true, reason: "ru_sender" };
   return { spam: false, reason: null };
 }
+
+/**
+ * E-mail addresses that cannot exist: Gmail requires at least 6 characters before "@" (dots and +tags ignored),
+ * and the domain must accept mail (MX record, checked via DNS-over-HTTPS; on lookup errors the address is accepted).
+ */
+export async function isUndeliverableEmail(email: string | null | undefined): Promise<boolean> {
+  const e = (email ?? "").trim().toLowerCase();
+  const m = e.match(/^([^@\s]+)@([^@\s]+\.[a-z]{2,})$/);
+  if (!m) return true;
+  const [, localRaw, domain] = m;
+  if (domain === "gmail.com" || domain === "googlemail.com") {
+    const local = localRaw.split("+")[0].replace(/\./g, "");
+    if (local.length < 6 || local.length > 30) return true;
+    return false;
+  }
+  try {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 2500);
+    const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=MX`, { headers: { accept: "application/dns-json" }, signal: ac.signal });
+    clearTimeout(t);
+    if (!r.ok) return false;
+    const j = (await r.json()) as { Status?: number; Answer?: unknown[] };
+    // NXDOMAIN (3) or no MX answer → nobody can receive mail there
+    return j.Status === 3 || (j.Status === 0 && !(j.Answer?.length));
+  } catch {
+    return false;
+  }
+}

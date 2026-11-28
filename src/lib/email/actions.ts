@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { notifyBusinessSignupIfNew, notifyInquiry } from "./notify";
 import { deferEmail } from "./send";
-import { checkInquirySpam } from "@/lib/spam";
+import { checkInquirySpam, isUndeliverableEmail } from "@/lib/spam";
 
 /** Public Server Actions that need a shop notification (the DB write itself goes through the same RPCs as before). */
 
@@ -36,6 +36,7 @@ export async function submitInquiryAction(input: z.input<typeof inquirySchema>):
   const { trap, ...d0 } = parsed.data;
   // honeypot filled → a bot: pretend success, store nothing
   if (trap?.hp) return { ok: true };
+  if (await isUndeliverableEmail(d0.email)) return { ok: false, code: "invalid_email" };
   const extraText = d0.extra ? Object.values(d0.extra).filter((v) => typeof v === "string").join(" ") : null;
   const check = checkInquirySpam({ name: d0.name, message: d0.message, company: d0.company, extraText, elapsedMs: trap?.ms ?? null, phone: d0.phone, email: d0.email });
   try {
