@@ -68,6 +68,7 @@ function sinceFor(days: string): Date | null {
 }
 
 function recordHref(r: AuditRow, variantProduct: Map<string, string>) {
+  if (r.action === "VISIT") return `/admin/audit/visit/${r.id}`;
   if (r.action === "DELETE" || !r.record_id) return null;
   if (r.table_name === "products") return `/admin/products/${r.record_id}`;
   if (r.table_name === "product_variants") {
@@ -331,7 +332,7 @@ function Entry({ r, who, color, link }: { r: AuditRow; who: string; color: strin
           {r.action !== "VISIT" && <span className="text-muted">{TABLE_LABEL[r.table_name] ?? r.table_name}</span>}
           {link ? (
             <Link href={link} className="inline-flex min-w-0 items-center gap-1 font-semibold text-navy-700 hover:underline">
-              <span className="truncate">{entryLabel(r)}</span>
+              <span className="truncate">{r.action === "VISIT" ? "administrāciju — skatīt, ko darīja" : entryLabel(r)}</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
             </Link>
           ) : (
