@@ -64,7 +64,7 @@ export function leadScore(r: ScoreInput): { score: number; tier: "A" | "B" | "C"
   s += SEGMENT_PTS[r.segment] ?? 4;
   if (SEGMENT_WHY[r.segment]) why.push(SEGMENT_WHY[r.segment]);
   s += r.priority === 1 ? 14 : r.priority === 2 ? 7 : 0;
-  if (r.email) { s += 12; why.push("Ir e-pasts"); } else if (r.phone) { s += 4; why.push("Tikai tālrunis"); }
+  if (r.email) { const free = /@(gmail|inbox|hotmail|outlook|yahoo|mail|telia|otenet|cytanet|pt)\./i.test(r.email); s += free ? 9 : 12; why.push(free ? "E-pasts (bezmaksas pastkaste)" : "Ir e-pasts"); } else if (r.phone) { s += 4; why.push("Tikai tālrunis"); }
   if (r.website) s += 2;
   if (r.notes?.includes("cita zīmola")) { s -= 8; why.push("Jau tirgo citu zīmolu"); }
   const score = Math.max(0, Math.min(100, Math.round(s)));

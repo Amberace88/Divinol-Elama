@@ -122,14 +122,26 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 type Row = { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; phone: string | null; website: string | null; notes: string | null; segment: string; description: string | null };
 
 const TIER = {
-  A: { label: "A — rakstīt šonedēļ", desc: "Labākā kombinācija: brīvs vai mājas tirgus, izplatītājs, ir e-pasts.", ring: "ring-emerald-200", badge: "bg-emerald-600", bar: "bg-emerald-500" },
-  B: { label: "B — nākamie", desc: "Labs potenciāls, bet trūkst e-pasta vai mazāks uzņēmums — vispirms piezvanīt vai atrast e-pastu.", ring: "ring-amber-200", badge: "bg-amber-500", bar: "bg-amber-400" },
+  A: { label: "A — rakstīt šonedēļ (top 25)", desc: "25 labākie: brīvs vai mājas tirgus, izplatītājs, ir e-pasts — līdz 3 no katras valsts, lai uzreiz pārbaudītu vairākus tirgus.", ring: "ring-emerald-200", badge: "bg-emerald-600", bar: "bg-emerald-500" },
+  B: { label: "B — nākamie", desc: "Labs potenciāls — rakstīt pēc A grupas vai, ja valstī jau ir atsaucība, uzreiz.", ring: "ring-amber-200", badge: "bg-amber-500", bar: "bg-amber-400" },
   C: { label: "C — rezervē", desc: "Tirgos ar Divinol partneri vai mazi uzņēmumi — tikai pēc saskaņošanas vai vēlāk.", ring: "ring-slate-200", badge: "bg-slate-400", bar: "bg-slate-300" },
 } as const;
 
 function Top({ all }: { all: Row[] }) {
   const active = all.filter((r) => !["client", "not_interested", "invalid"].includes(r.status));
-  const scored = active.map((r) => ({ ...r, ...leadScore(r) })).sort((a, b) => b.score - a.score || a.company.localeCompare(b.company));
+  const scored = active
+    .map((r) => ({ ...r, ...leadScore(r) }))
+    .sort((a, b) => b.score - a.score || a.company.localeCompare(b.company))
+    // A = nedēļas darba apjoms: labākie 25 (ne vairāk kā 3 no vienas valsts, lai pārbaudītu vairākus tirgus)
+    .map((r) => ({ ...r, tier: (r.score >= 55 ? "B" : "C") as "A" | "B" | "C" }));
+  const perCountry = new Map<string, number>();
+  for (const r of scored) {
+    if (r.score < 70 || scored.filter((x) => x.tier === "A").length >= 25) continue;
+    const n = perCountry.get(r.country) ?? 0;
+    if (n >= 3) continue;
+    perCountry.set(r.country, n + 1);
+    r.tier = "A";
+  }
   const tiers = { A: scored.filter((r) => r.tier === "A"), B: scored.filter((r) => r.tier === "B"), C: scored.filter((r) => r.tier === "C") };
 
   // Valstu reitings: tirgus vērtējums × labāko kontaktu kvalitāte
@@ -208,7 +220,7 @@ function Top({ all }: { all: Row[] }) {
                     </p>
                     <p className="mt-0.5 flex flex-wrap gap-1 text-[11px]">
                       {r.why.map((w) => (
-                        <span key={w} className={cn("rounded-full px-2 py-0.5 font-semibold", /nav ieteicams|saskaņot|citu zīmolu|Tikai tālrunis/.test(w) ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-ink/75")}>{w}</span>
+                        <span key={w} className={cn("rounded-full px-2 py-0.5 font-semibold", /nav ieteicams|saskaņot|citu zīmolu|Tikai tālrunis|bezmaksas/.test(w) ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-ink/75")}>{w}</span>
                       ))}
                       {r.status !== "new" && <span className="rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">{LEAD_STATUS[r.status]?.label}</span>}
                     </p>
