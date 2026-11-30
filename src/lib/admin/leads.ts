@@ -1,18 +1,7 @@
 /** Potenciālie klienti — shared labels (server + client). */
-export const LEAD_COUNTRIES: Record<string, { name: string; flag: string }> = {
-  LV: { name: "Latvija", flag: "🇱🇻" },
-  EE: { name: "Igaunija", flag: "🇪🇪" },
-  LT: { name: "Lietuva", flag: "🇱🇹" },
-  FI: { name: "Somija", flag: "🇫🇮" },
-  SE: { name: "Zviedrija", flag: "🇸🇪" },
-  NO: { name: "Norvēģija", flag: "🇳🇴" },
-  DK: { name: "Dānija", flag: "🇩🇰" },
-  ES: { name: "Spānija", flag: "🇪🇸" },
-  PT: { name: "Portugāle", flag: "🇵🇹" },
-  IE: { name: "Īrija", flag: "🇮🇪" },
-  IS: { name: "Islande", flag: "🇮🇸" },
-  PL: { name: "Polija", flag: "🇵🇱" },
-};
+import { MARKETS } from "./markets";
+
+export const LEAD_COUNTRIES: Record<string, { name: string; flag: string }> = Object.fromEntries(MARKETS.map((m) => [m.code, { name: m.name, flag: m.flag }]));
 export const LEAD_SEGMENTS: Record<string, string> = {
   wholesale: "Vairumtirgotājs / izplatītājs",
   retail: "Auto preču veikals",

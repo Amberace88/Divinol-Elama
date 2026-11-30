@@ -7,6 +7,7 @@ import { fmtRelative } from "@/lib/admin/format";
 import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, type Lead } from "@/lib/admin/leads";
 import { cn } from "@/lib/utils";
 import { Drawer, useActionRunner, useConfirm } from "../client-ui";
+import { EmailComposer } from "./EmailComposer";
 import { btn, inputCls, selectCls, textareaCls } from "../styles";
 import { Pill } from "../ui";
 
@@ -15,6 +16,7 @@ const host = (u: string) => u.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 export function LeadList({ rows }: { rows: Lead[] }) {
   const [edit, setEdit] = useState<Lead | null>(null);
+  const [mail, setMail] = useState<Lead | null>(null);
   // group by country → city
   const groups: { key: string; country: string; city: string; items: Lead[] }[] = [];
   for (const r of rows) {
@@ -34,17 +36,18 @@ export function LeadList({ rows }: { rows: Lead[] }) {
           </h3>
           <ul>
             {g.items.map((r) => (
-              <Row key={r.id} r={r} onEdit={() => setEdit(r)} />
+              <Row key={r.id} r={r} onEdit={() => setEdit(r)} onMail={() => setMail(r)} />
             ))}
           </ul>
         </section>
       ))}
       <LeadDrawer lead={edit} open={!!edit} onClose={() => setEdit(null)} />
+      <EmailComposer lead={mail} open={!!mail} onClose={() => setMail(null)} />
     </>
   );
 }
 
-function Row({ r, onEdit }: { r: Lead; onEdit: () => void }) {
+function Row({ r, onEdit, onMail }: { r: Lead; onEdit: () => void; onMail: () => void }) {
   const { run, pending } = useActionRunner();
   const st = LEAD_STATUS[r.status] ?? LEAD_STATUS.new;
   return (
@@ -108,6 +111,9 @@ function Row({ r, onEdit }: { r: Lead; onEdit: () => void }) {
           ))}
         </select>
         {r.contacted_at && <span className="text-[11px] text-muted">pēdējo reizi {fmtRelative(r.contacted_at)}</span>}
+        <button type="button" onClick={onMail} className={btn("primary", "sm")}>
+          <Mail className="h-3.5 w-3.5" /> Uzrakstīt e-pastu
+        </button>
         <button type="button" onClick={onEdit} className={btn("ghost", "sm")}>
           <Pencil className="h-3.5 w-3.5" /> Labot
         </button>
