@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { Drawer, useActionRunner, useConfirm } from "../client-ui";
 import { EmailComposer } from "./EmailComposer";
 import { btn, inputCls, selectCls, textareaCls } from "../styles";
-import { Pill } from "../ui";
 
 // Katrai kategorijai sava ikona un krāsa — viegli pamanīt, kur sākas jauna grupa
 const SEG: Record<string, { icon: LucideIcon; bar: string; chip: string; bg: string; hint: string }> = {
@@ -88,7 +87,6 @@ export function LeadList({ rows }: { rows: Lead[] }) {
 
 function Row({ r, onEdit, onMail }: { r: Lead; onEdit: () => void; onMail: () => void }) {
   const { run, pending } = useActionRunner();
-  const st = LEAD_STATUS[r.status] ?? LEAD_STATUS.new;
   return (
     <li className={cn("grid gap-3 border-b border-line/70 px-5 py-3.5 last:border-b-0 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_auto]", isHighlighted(r) && "border-l-4 border-l-emerald-500 bg-emerald-50/40")}>
       <div className="min-w-0">
@@ -139,8 +137,7 @@ function Row({ r, onEdit, onMail }: { r: Lead; onEdit: () => void; onMail: () =>
           </span>
         )}
       </div>
-      <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-end">
-        <Pill tone={st.tone}>{st.label}</Pill>
+      <div className="flex flex-wrap items-center gap-2 md:justify-end md:self-center">
         <select
           aria-label="Mainīt statusu"
           disabled={pending}
@@ -154,7 +151,7 @@ function Row({ r, onEdit, onMail }: { r: Lead; onEdit: () => void; onMail: () =>
             </option>
           ))}
         </select>
-        {r.contacted_at && <span className="text-[11px] text-muted">pēdējo reizi {fmtRelative(r.contacted_at)}</span>}
+        {r.contacted_at && <span className="w-full text-right text-[11px] text-muted">pēdējo reizi {fmtRelative(r.contacted_at)}</span>}
         {r.next_followup_at && ["contacted", "interested", "offer"].includes(r.status) && (
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", isDue(r) ? "bg-red-600 text-white" : "bg-amber-50 text-amber-800")}>
             🔔 {isDue(r) ? "Jāatgādina tagad" : `Atgādināt ${new Date(r.next_followup_at).toLocaleDateString("lv-LV")}`}
@@ -163,8 +160,8 @@ function Row({ r, onEdit, onMail }: { r: Lead; onEdit: () => void; onMail: () =>
         <button type="button" onClick={onMail} className={btn("primary", "sm")}>
           <Mail className="h-3.5 w-3.5" /> Uzrakstīt e-pastu
         </button>
-        <button type="button" onClick={onEdit} className={btn("ghost", "sm")}>
-          <Pencil className="h-3.5 w-3.5" /> Labot
+        <button type="button" onClick={onEdit} className={btn("ghost", "sm")} title="Labot" aria-label="Labot">
+          <Pencil className="h-3.5 w-3.5" />
         </button>
       </div>
     </li>
