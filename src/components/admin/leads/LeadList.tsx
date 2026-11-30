@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Axe, Factory, Shapes, Ship, Store, Tractor, TreePine, Truck, Warehouse, Wrench, type LucideIcon } from "lucide-react";
 import { Building2, ExternalLink, Globe, Mail, MapPin, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
 import { deleteLead, saveLead, setLeadStatus } from "@/lib/admin/actions/leads";
 import { fmtRelative } from "@/lib/admin/format";
@@ -10,6 +11,21 @@ import { Drawer, useActionRunner, useConfirm } from "../client-ui";
 import { EmailComposer } from "./EmailComposer";
 import { btn, inputCls, selectCls, textareaCls } from "../styles";
 import { Pill } from "../ui";
+
+// Katrai kategorijai sava ikona un krāsa — viegli pamanīt, kur sākas jauna grupa
+const SEG: Record<string, { icon: LucideIcon; bar: string; chip: string; bg: string; hint: string }> = {
+  wholesale: { icon: Warehouse, bar: "border-l-indigo-500", chip: "bg-indigo-600", bg: "bg-indigo-50", hint: "Viens līgums — daudz veikalu" },
+  forestdealer: { icon: Axe, bar: "border-l-orange-500", chip: "bg-orange-500", bg: "bg-orange-50", hint: "Pārdod tālāk meža klientiem" },
+  forestry: { icon: TreePine, bar: "border-l-green-600", chip: "bg-green-700", bg: "bg-green-50", hint: "Ķēžu, hidrauliskās un transmisijas eļļas" },
+  industry: { icon: Factory, bar: "border-l-slate-600", chip: "bg-slate-700", bg: "bg-slate-100", hint: "Industriālās eļļas un smērvielas" },
+  fleet: { icon: Truck, bar: "border-l-sky-500", chip: "bg-sky-600", bg: "bg-sky-50", hint: "Motoreļļas lielos apjomos" },
+  agri: { icon: Tractor, bar: "border-l-lime-600", chip: "bg-lime-700", bg: "bg-lime-50", hint: "Sezonāli lieli pasūtījumi" },
+  retail: { icon: Store, bar: "border-l-violet-500", chip: "bg-violet-600", bg: "bg-violet-50", hint: "Regulāri pasūtījumi" },
+  workshop: { icon: Wrench, bar: "border-l-amber-500", chip: "bg-amber-500", bg: "bg-amber-50", hint: "Eļļas maiņa un serviss" },
+  marine: { icon: Ship, bar: "border-l-cyan-500", chip: "bg-cyan-600", bg: "bg-cyan-50", hint: "Jūras, moto un dārza tehnika" },
+  other: { icon: Shapes, bar: "border-l-gray-400", chip: "bg-gray-500", bg: "bg-gray-50", hint: "" },
+};
+const seg = (k: string) => SEG[k] ?? SEG.other;
 
 const href = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
 const host = (u: string) => u.replace(/^https?:\/\//i, "").replace(/\/$/, "");
@@ -39,10 +55,22 @@ export function LeadList({ rows }: { rows: Lead[] }) {
           </h3>
           {c.cats.map((g) => (
             <div key={g.segment}>
-              <h4 className="flex items-center gap-2 border-b border-line bg-slate-50 px-5 py-1.5 text-[12px] font-bold text-navy-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-navy-400" /> {LEAD_SEGMENTS[g.segment] ?? g.segment}
-                <span className="ml-auto font-semibold text-muted">{g.items.length}</span>
-              </h4>
+              {(() => {
+                const st = seg(g.segment);
+                const Icon = st.icon;
+                return (
+                  <h4 className={cn("flex items-center gap-3 border-b border-t-2 border-line border-t-line border-l-[6px] px-5 py-3", st.bar, st.bg)}>
+                    <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm", st.chip)}>
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[14.5px] font-extrabold text-ink">{LEAD_SEGMENTS[g.segment] ?? g.segment}</span>
+                      {st.hint && <span className="block text-[11.5px] font-medium text-muted">{st.hint}</span>}
+                    </span>
+                    <span className={cn("ml-auto rounded-full px-2.5 py-1 text-[12px] font-extrabold tabular-nums text-white", st.chip)}>{g.items.length}</span>
+                  </h4>
+                );
+              })()}
               <ul>
                 {g.items.map((r) => (
                   <Row key={r.id} r={r} onEdit={() => setEdit(r)} onMail={() => setMail(r)} />

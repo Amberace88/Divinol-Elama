@@ -265,7 +265,8 @@ function Top({ all }: { all: Row[] }) {
                   <div className="min-w-0">
                     <p className="truncate text-[14px] font-bold text-ink">
                       {MARKET_BY_CODE[r.country]?.flag} {r.company}
-                      <span className="ml-2 text-[12px] font-medium text-muted">{r.city} · {LEAD_SEGMENTS[r.segment] ?? r.segment}</span>
+                      <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11.5px] font-semibold text-ink/80">{LEAD_SEGMENTS[r.segment] ?? r.segment}</span>
+                      <span className="ml-1.5 text-[12px] font-medium text-muted">{r.city}</span>
                     </p>
                     <p className="mt-0.5 flex flex-wrap gap-1 text-[11px]">
                       {r.why.map((w) => (
