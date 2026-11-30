@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, ChevronDown, Eye, EyeOff, FileText, ImageOff, Languages, Pencil, Rocket, Save, Search, Sparkles, Tag, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Eye, EyeOff, FileText, ImageOff, Languages, Pencil, Rocket, Save, Search, Sparkles, Tag, X, MessageSquareQuote } from "lucide-react";
 import { savePackPrices } from "@/lib/admin/actions/inventory";
-import { publishProducts, setProductFlag } from "@/lib/admin/actions/products";
+import { publishOnRequest, publishProducts, setProductFlag } from "@/lib/admin/actions/products";
 import { packLabelOf } from "@/lib/admin/format";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { cn } from "@/lib/utils";
@@ -328,6 +328,24 @@ function ReviewCard({ p, vat }: { p: ReviewProduct; vat: number }) {
               onClick={publish}
             >
               <Rocket className="h-3.5 w-3.5" /> {dirty.length ? "Saglabāt un publicēt" : "Publicēt"}
+            </button>
+          )}
+          {!p.is_active && (
+            <button
+              type="button"
+              className={btn("outline", "sm", "border-violet-200 text-violet-700 hover:bg-violet-50")}
+              disabled={pending}
+              title="Publicēt bez cenas: veikalā būs poga „Pieprasīt cenu”, pieprasījums atnāks uz e-pastu"
+              onClick={async () => {
+                const ok = await confirm({
+                  title: `Publicēt ${p.name} ar „Cena pēc pieprasījuma”?`,
+                  description: "Produkts būs redzams veikalā bez cenas. Cenas vietā klients redzēs pogu „Pieprasīt cenu” un atstās kontaktus — pieprasījums atnāks uz e-pastu. Internetā nopirkt to nevarēs. Vēlāk to var mainīt sadaļā Produkti.",
+                  confirmLabel: "Publicēt",
+                });
+                if (ok) run(() => publishOnRequest(p.id), { onSuccess: () => router.refresh() });
+              }}
+            >
+              <MessageSquareQuote className="h-3.5 w-3.5" /> Publicēt — cena pēc pieprasījuma
             </button>
           )}
           <Link href={`/admin/products/${p.id}`} className={btn("ghost", "sm")}>

@@ -8,16 +8,20 @@ import { ActionError, adminAction, must, revalidateAdmin, revalidateCatalog, UUI
 const id = z.string().regex(UUID_RE, "Nederīgs ID");
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 
-export async function setProductFlag(productId: string, field: "is_active" | "is_featured", value: boolean) {
+export async function setProductFlag(productId: string, field: "is_active" | "is_featured" | "price_on_request", value: boolean) {
   return adminAction(
     async ({ supabase }) => {
       id.parse(productId);
-      if (field !== "is_active" && field !== "is_featured") throw new ActionError("Nederīgs lauks");
+      if (field !== "is_active" && field !== "is_featured" && field !== "price_on_request") throw new ActionError("Nederīgs lauks");
       must(await supabase.from("products").update({ [field]: Boolean(value) }).eq("id", productId));
       revalidateCatalog();
       return null;
     },
-    field === "is_active" ? (value ? "Produkts aktivizēts" : "Produkts paslēpts") : value ? "Pievienots izceltajiem" : "Noņemts no izceltajiem",
+    field === "is_active"
+      ? value ? "Produkts aktivizēts" : "Produkts paslēpts"
+      : field === "price_on_request"
+        ? value ? "Cena pēc pieprasījuma — veikalā cena netiek rādīta" : "Cena atkal redzama veikalā"
+        : value ? "Pievienots izceltajiem" : "Noņemts no izceltajiem",
   );
 }
 
@@ -43,6 +47,29 @@ export async function bulkSetProductsFeatured(ids: string[], value: boolean) {
     },
     (d) => `${d.count} ${value ? "produkti izcelti" : "produkti noņemti no izceltajiem"}`,
   );
+}
+
+export async function bulkSetProductsOnRequest(ids: string[], value: boolean) {
+  return adminAction(
+    async ({ supabase }) => {
+      const list = z.array(id).min(1, "Nav atlasītu produktu").max(500).parse(ids);
+      must(await supabase.from("products").update({ price_on_request: Boolean(value) }).in("id", list));
+      revalidateCatalog();
+      return { count: list.length };
+    },
+    (d) => `${d.count} ${value ? "produktiem ieslēgta „Cena pēc pieprasījuma”" : "produktiem cena atkal redzama"}`,
+  );
+}
+
+/** Publish without prices: the product is shown with a "Request price" button instead of a price. */
+export async function publishOnRequest(productId: string) {
+  return adminAction(async ({ supabase }) => {
+    id.parse(productId);
+    must(await supabase.from("products").update({ price_on_request: true, is_active: true }).eq("id", productId));
+    revalidateCatalog();
+    revalidateAdmin();
+    return null;
+  }, "Publicēts ar „Cena pēc pieprasījuma”");
 }
 
 export async function checkSlugAvailable(slug: string, excludeId?: string | null) {
@@ -210,9 +237,9 @@ export async function publishProducts(ids: string[]) {
     async ({ supabase }) => {
       const list = z.array(id).min(1, "Nav atlasītu produktu").max(500).parse(ids);
       const rows = (must(
-        await supabase.from("products").select("id, i18n, product_variants(price_net, is_active)").in("id", list),
-      ) ?? []) as { id: string; i18n: Record<string, { name?: string }> | null; product_variants: { price_net: number | string; is_active: boolean }[] }[];
-      const ready = rows.filter((r) => r.product_variants.some((v) => v.is_active && Number(v.price_net) > 0));
+        await supabase.from("products").select("id, i18n, price_on_request, product_variants(price_net, is_active)").in("id", list),
+      ) ?? []) as { id: string; i18n: Record<string, { name?: string }> | null; price_on_request: boolean | null; product_variants: { price_net: number | string; is_active: boolean }[] }[];
+      const ready = rows.filter((r) => r.price_on_request || r.product_variants.some((v) => v.is_active && Number(v.price_net) > 0));
       const skipped = rows.filter((r) => !ready.includes(r)).map((r) => r.i18n?.lv?.name ?? r.id);
       if (!ready.length) throw new ActionError("Nevienam atlasītajam produktam nav ievadīta cena — vispirms ievadiet cenas.");
       must(await supabase.from("products").update({ is_active: true }).in("id", ready.map((r) => r.id)));

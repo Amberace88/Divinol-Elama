@@ -27,6 +27,7 @@ type Row = {
   images: string[] | null;
   is_active: boolean;
   is_featured: boolean;
+  price_on_request?: boolean | null;
   badges: string[] | null;
   promo_type: string | null;
   promo_percent: number | string | null;
@@ -99,7 +100,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   let query = supabase
     .from("products")
     .select(
-      "id, slug, base_sku, sae, iso_vg, images, is_active, is_featured, badges, promo_type, promo_percent, promo_starts_at, promo_ends_at, i18n, categories(slug, i18n), product_variants(id, sku, size, unit, price_net, stock, availability, lead_time_days, low_stock_threshold, is_active, image, sort)",
+      "id, slug, base_sku, sae, iso_vg, images, is_active, is_featured, price_on_request, badges, promo_type, promo_percent, promo_starts_at, promo_ends_at, i18n, categories(slug, i18n), product_variants(id, sku, size, unit, price_net, stock, availability, lead_time_days, low_stock_threshold, is_active, image, sort)",
       { count: "exact" },
     );
   if (hiddenList) query = query.not("id", "in", hiddenList);
@@ -155,6 +156,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       image: p.images?.[0] ?? vs.find((v) => v.image)?.image ?? null,
       is_active: p.is_active,
       is_featured: p.is_featured,
+      price_on_request: Boolean(p.price_on_request),
       badges: p.badges ?? [],
       promo: p.promo_type
         ? { type: p.promo_type as PromoType, percent: p.promo_percent == null ? null : Number(p.promo_percent), starts_at: p.promo_starts_at, ends_at: p.promo_ends_at }

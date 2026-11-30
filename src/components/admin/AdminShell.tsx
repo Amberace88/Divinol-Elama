@@ -27,8 +27,7 @@ import {
   UserRound,
   Users,
   X,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, Target } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ConfirmProvider } from "./client-ui";
@@ -50,6 +49,7 @@ const NAV: NavItem[] = [
   { href: "/admin/categories", label: "Kategorijas", icon: FolderTree },
   { href: "/admin/customers", label: "Klienti", icon: Users, badge: "b2bPending" },
   { href: "/admin/inquiries", label: "Pieprasījumi", icon: Inbox, badge: "newInquiries" },
+  { href: "/admin/leads", label: "Potenciālie klienti", icon: Target },
   { href: "/admin/settings", label: "Iestatījumi", icon: Settings },
 ];
 

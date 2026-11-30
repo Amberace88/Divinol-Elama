@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Boxes, ChevronDown, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, History, Info, PackageCheck, Percent, Star, StarOff } from "lucide-react";
+import { Boxes, ChevronDown, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, History, Info, PackageCheck, Percent, Star, StarOff, MessageSquareQuote, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { saveVariantInventory } from "@/lib/admin/actions/inventory";
-import { bulkSetProductsActive, bulkSetProductsFeatured, setProductFlag } from "@/lib/admin/actions/products";
+import { bulkSetProductsActive, bulkSetProductsFeatured, bulkSetProductsOnRequest, setProductFlag } from "@/lib/admin/actions/products";
 import { fmtMoney, packLabelOf } from "@/lib/admin/format";
 import {
   levelOf,
@@ -40,6 +40,7 @@ export type ProductListItem = {
   image: string | null;
   is_active: boolean;
   is_featured: boolean;
+  price_on_request?: boolean;
   badges?: string[];
   promo?: ProductPromo | null;
   variants: InventoryVariant[];
@@ -60,7 +61,7 @@ const LEVEL_PRIORITY: StockLevel[] = ["out_of_stock", "low_stock", "on_order", "
 export function ProductTable({ rows, vat, highlight }: { rows: ProductListItem[]; vat: number; highlight?: StockLevel | null }) {
   const [selProducts, setSelProducts] = useState<Set<string>>(new Set());
   const [selVariants, setSelVariants] = useState<Set<string>>(new Set());
-  const [flags, setFlags] = useState<Record<string, Partial<Pick<ProductListItem, "is_active" | "is_featured">>>>({});
+  const [flags, setFlags] = useState<Record<string, Partial<Pick<ProductListItem, "is_active" | "is_featured" | "price_on_request">>>>({});
   const [ov, setOv] = useState<Record<string, Override>>({});
   const [prevRows, setPrevRows] = useState(rows);
   const [expanded, setExpanded] = useState<Set<string>>(() => (highlight ? new Set(rows.map((r) => r.id)) : new Set()));
@@ -143,7 +144,7 @@ export function ProductTable({ rows, vat, highlight }: { rows: ProductListItem[]
     });
 
   // ───────── product flags ─────────
-  function flip(row: ProductListItem, field: "is_active" | "is_featured", value: boolean) {
+  function flip(row: ProductListItem, field: "is_active" | "is_featured" | "price_on_request", value: boolean) {
     setFlags((f) => ({ ...f, [row.id]: { ...f[row.id], [field]: value } }));
     startFlag(async () => {
       const res = await setProductFlag(row.id, field, value);
@@ -155,19 +156,28 @@ export function ProductTable({ rows, vat, highlight }: { rows: ProductListItem[]
     });
   }
 
-  async function bulkProducts(field: "is_active" | "is_featured", value: boolean) {
+  async function bulkProducts(field: "is_active" | "is_featured" | "price_on_request", value: boolean) {
     const ids = [...selProducts];
     if (!ids.length) return;
     const what =
-      field === "is_active" ? (value ? "Aktivizēt" : "Paslēpt") : value ? "Izcelt sākumlapā" : "Noņemt no izceltajiem";
+      field === "is_active"
+        ? value ? "Aktivizēt" : "Paslēpt"
+        : field === "price_on_request"
+          ? value ? "Ieslēgt „Cena pēc pieprasījuma”" : "Rādīt cenu veikalā"
+          : value ? "Izcelt sākumlapā" : "Noņemt no izceltajiem";
     const ok = await confirm({
       title: `${what}: ${ids.length} ${ids.length === 1 ? "produkts" : "produkti"}?`,
-      description: field === "is_active" && !value ? "Paslēptie produkti nebūs redzami veikalā." : undefined,
+      description:
+        field === "is_active" && !value
+          ? "Paslēptie produkti nebūs redzami veikalā."
+          : field === "price_on_request" && value
+            ? "Veikalā cenas vietā būs poga „Pieprasīt cenu” — klients atstāj kontaktus, pieprasījums atnāk uz e-pastu. Šos produktus nevarēs nopirkt internetā."
+            : undefined,
       confirmLabel: what,
       danger: field === "is_active" && !value,
     });
     if (!ok) return;
-    run(() => (field === "is_active" ? bulkSetProductsActive(ids, value) : bulkSetProductsFeatured(ids, value)), {
+    run(() => (field === "is_active" ? bulkSetProductsActive(ids, value) : field === "price_on_request" ? bulkSetProductsOnRequest(ids, value) : bulkSetProductsFeatured(ids, value)), {
       onSuccess: () => {
         setFlags((f) => {
           const n = { ...f };
@@ -307,6 +317,13 @@ export function ProductTable({ rows, vat, highlight }: { rows: ProductListItem[]
             <button type="button" className={btn("outline", "sm")} disabled={pending || !selProducts.size} onClick={() => bulkProducts("is_featured", false)}>
               <StarOff className="h-3.5 w-3.5" /> Neizcelt
             </button>
+            <span className="mx-1 hidden h-5 w-px bg-navy-200 sm:block" aria-hidden />
+            <button type="button" className={btn("outline", "sm")} disabled={pending || !selProducts.size} onClick={() => bulkProducts("price_on_request", true)}>
+              <MessageSquareQuote className="h-3.5 w-3.5" /> Cena pēc pieprasījuma
+            </button>
+            <button type="button" className={btn("outline", "sm")} disabled={pending || !selProducts.size} onClick={() => bulkProducts("price_on_request", false)}>
+              <Tag className="h-3.5 w-3.5" /> Rādīt cenu
+            </button>
             <button type="button" className={btn("ghost", "sm", "ml-auto")} onClick={clearSelection}>
               Notīrīt atlasi
             </button>
@@ -333,6 +350,7 @@ export function ProductTable({ rows, vat, highlight }: { rows: ProductListItem[]
           {effective.map((r) => {
             const active = flags[r.id]?.is_active ?? r.is_active;
             const featured = flags[r.id]?.is_featured ?? r.is_featured;
+            const onReq = flags[r.id]?.price_on_request ?? Boolean(r.price_on_request);
             const open = expanded.has(r.id);
             const range = priceRange(r.variants);
             const summary = summarize(r.variants);
@@ -387,7 +405,12 @@ export function ProductTable({ rows, vat, highlight }: { rows: ProductListItem[]
                     )}
                   </td>
                   <td className={`${td} whitespace-nowrap text-right`}>
-                    <p className="font-bold tabular-nums text-ink">
+                    {onReq && (
+                      <p className="mb-1 inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-extrabold text-violet-800">
+                        <MessageSquareQuote className="h-3 w-3" /> Cena pēc pieprasījuma
+                      </p>
+                    )}
+                    <p className={cn("font-bold tabular-nums text-ink", onReq && "text-muted line-through decoration-slate-300")}>
                       {range ? gross(range.min) : "—"}
                       {range && range.max !== range.min && <> – {gross(range.max)}</>}
                     </p>
@@ -395,6 +418,17 @@ export function ProductTable({ rows, vat, highlight }: { rows: ProductListItem[]
                       bez PVN {range ? fmtMoney(range.min) : "—"}
                       {range && range.max !== range.min && <> – {fmtMoney(range.max)}</>}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => flip(r, "price_on_request", !onReq)}
+                      className={cn(
+                        "mt-1.5 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold ring-1 transition",
+                        onReq ? "bg-violet-600 text-white ring-violet-600 hover:bg-violet-700" : "bg-white text-violet-700 ring-violet-200 hover:bg-violet-50",
+                      )}
+                      title="Rādīt veikalā bez cenas ar pogu „Pieprasīt cenu”"
+                    >
+                      <MessageSquareQuote className="h-3 w-3" /> {onReq ? "Rādīt cenu" : "Cena pēc pieprasījuma"}
+                    </button>
                   </td>
                   <td className={td}>
                     {summary ? (
