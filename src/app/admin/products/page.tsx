@@ -53,7 +53,16 @@ type Row = {
 
 type LevelRow = { product_id: string; stock_level: StockLevel; is_active: boolean };
 
-const SORTS = { sort: "sort", name: "i18n->lv->>name", updated: "updated_at" } as const;
+const SORTS = {
+  sort: ["sort", true],
+  name: ["i18n->lv->>name", true],
+  name_desc: ["i18n->lv->>name", false],
+  newest: ["created_at", false],
+  oldest: ["created_at", true],
+  updated: ["updated_at", false],
+  sku: ["base_sku", true],
+  featured: ["is_featured", false],
+} as const;
 
 function daysAgo(n: number) {
   return new Date(Date.now() - n * 86_400_000).toISOString();
@@ -120,7 +129,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   if (status === "inactive") query = query.eq("is_active", false);
   if (status === "featured") query = query.eq("is_featured", true);
   if (status === "promo") query = query.not("promo_type", "is", null);
-  query = query.order(SORTS[sort], { ascending: sort !== "updated" }).order("slug");
+  query = query.order(SORTS[sort][0], { ascending: SORTS[sort][1], nullsFirst: false }).order("slug");
   const from = (page - 1) * PER;
 
   const recentSince = daysAgo(30);
@@ -245,8 +254,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               name: "sort",
               label: "Kārtot: secība",
               options: [
-                { value: "name", label: "Kārtot: nosaukums" },
+                { value: "newest", label: "Kārtot: jaunākie pievienotie" },
+                { value: "oldest", label: "Kārtot: vecākie pievienotie" },
+                { value: "name", label: "Kārtot: nosaukums A → Z" },
+                { value: "name_desc", label: "Kārtot: nosaukums Z → A" },
+                { value: "sku", label: "Kārtot: artikuls (SKU)" },
                 { value: "updated", label: "Kārtot: pēdējie labotie" },
+                { value: "featured", label: "Kārtot: izceltie vispirms" },
               ],
             },
           ]}
