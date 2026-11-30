@@ -1,6 +1,6 @@
 import { Target } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
-import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, type Lead } from "@/lib/admin/leads";
+import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, leadScore, type Lead } from "@/lib/admin/leads";
 import { sp, spEnum, spInt, withParams, type SP } from "@/lib/admin/params";
 import { errorMessage, sanitizeSearch } from "@/lib/admin/server";
 import { FilterBar } from "@/components/admin/FilterBar";
@@ -23,7 +23,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const city = sanitizeSearch(sp(params, "city"));
   const q = sanitizeSearch(sp(params, "q"));
   const page = spInt(params, "page", 1);
-  const view = sp(params, "view") === "markets" ? "markets" : "list";
+  const v = sp(params, "view");
+  const view = v === "markets" ? "markets" : v === "list" ? "list" : "top";
   const { supabase } = await requireAdmin();
 
   let query = supabase.from("leads").select("*", { count: "exact" });
@@ -35,10 +36,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const from = (page - 1) * PAGE;
   const [{ data, count, error }, stats] = await Promise.all([
     query.order("country").order("city", { nullsFirst: false }).order("priority").order("company").range(from, from + PAGE - 1),
-    supabase.from("leads").select("id, country, status, priority, company, city, email, segment").limit(10000),
+    supabase.from("leads").select("id, country, status, priority, company, city, email, phone, website, notes, segment, description").limit(10000),
   ]);
   const rows = (data ?? []) as Lead[];
-  const all = (stats.data ?? []) as { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; segment: string }[];
+  const all = (stats.data ?? []) as Row[];
   const byCountry = new Map<string, number>();
   for (const r of all) byCountry.set(r.country, (byCountry.get(r.country) ?? 0) + 1);
   const worked = all.filter((r) => r.status !== "new").length;
@@ -56,12 +57,15 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       <div className="mb-4">
         <Segmented
           items={[
-            { href: `/admin/leads${withParams(params, { view: null, page: null })}`, label: "Kontakti", active: view === "list" },
+            { href: `/admin/leads${withParams(params, { view: null, page: null })}`, label: "★ Kam piedāvāt — prioritātes", active: view === "top" },
+            { href: `/admin/leads${withParams(params, { view: "list", page: null })}`, label: "Visi kontakti", active: view === "list" },
             { href: `/admin/leads${withParams(params, { view: "markets", page: null })}`, label: "Tirgi Eiropā un stratēģija", active: view === "markets" },
           ]}
         />
       </div>
-      {view === "markets" ? (
+      {view === "top" ? (
+        <Top all={all} />
+      ) : view === "markets" ? (
         <Markets all={all} />
       ) : (
       <>
@@ -115,7 +119,115 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   );
 }
 
-type Row = { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; segment: string };
+type Row = { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; phone: string | null; website: string | null; notes: string | null; segment: string; description: string | null };
+
+const TIER = {
+  A: { label: "A — rakstīt šonedēļ", desc: "Labākā kombinācija: brīvs vai mājas tirgus, izplatītājs, ir e-pasts.", ring: "ring-emerald-200", badge: "bg-emerald-600", bar: "bg-emerald-500" },
+  B: { label: "B — nākamie", desc: "Labs potenciāls, bet trūkst e-pasta vai mazāks uzņēmums — vispirms piezvanīt vai atrast e-pastu.", ring: "ring-amber-200", badge: "bg-amber-500", bar: "bg-amber-400" },
+  C: { label: "C — rezervē", desc: "Tirgos ar Divinol partneri vai mazi uzņēmumi — tikai pēc saskaņošanas vai vēlāk.", ring: "ring-slate-200", badge: "bg-slate-400", bar: "bg-slate-300" },
+} as const;
+
+function Top({ all }: { all: Row[] }) {
+  const active = all.filter((r) => !["client", "not_interested", "invalid"].includes(r.status));
+  const scored = active.map((r) => ({ ...r, ...leadScore(r) })).sort((a, b) => b.score - a.score || a.company.localeCompare(b.company));
+  const tiers = { A: scored.filter((r) => r.tier === "A"), B: scored.filter((r) => r.tier === "B"), C: scored.filter((r) => r.tier === "C") };
+
+  // Valstu reitings: tirgus vērtējums × labāko kontaktu kvalitāte
+  const countries = [...new Set(scored.map((r) => r.country))]
+    .map((code) => {
+      const rows = scored.filter((r) => r.country === code);
+      const top = rows.slice(0, 5);
+      const avg = top.reduce((s, r) => s + r.score, 0) / Math.max(1, top.length);
+      const m = MARKET_BY_CODE[code];
+      return { code, m, rows, avg: Math.round(avg), a: rows.filter((r) => r.tier === "A").length, emails: rows.filter((r) => r.email).length, best: rows[0] };
+    })
+    .sort((x, y) => y.avg - x.avg || y.rows.length - x.rows.length);
+
+  return (
+    <div className="grid gap-5">
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Kpi label="A — rakstīt šonedēļ" value={tiers.A.length} accent />
+        <Kpi label="B — nākamie" value={tiers.B.length} />
+        <Kpi label="C — rezervē" value={tiers.C.length} />
+        <Kpi label="Ar e-pastu (gatavi rakstīšanai)" value={scored.filter((r) => r.email).length} />
+      </div>
+
+      <div className="rounded-2xl border border-line bg-white p-5 shadow-card">
+        <h2 className="text-[15px] font-extrabold text-ink">Kā tiek vērtēts (0–100 punkti)</h2>
+        <div className="mt-2 grid gap-2 text-[12.5px] text-ink/85 sm:grid-cols-4">
+          <p><b>Tirgus</b> — vai valstī nav Divinol partnera, tirgus lielums.</p>
+          <p><b>Uzņēmuma veids</b> — izplatītājs &gt; kravas/lauksaimniecība &gt; rūpniecība &gt; veikals &gt; serviss.</p>
+          <p><b>Lielums un atbilstība</b> — prioritāte 1–3 pēc apraksta.</p>
+          <p><b>Sasniedzamība</b> — ir e-pasts / tikai tālrunis; mīnuss, ja jau tirgo citu zīmolu.</p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-line bg-white shadow-card">
+        <h2 className="border-b border-line px-5 py-3 text-[15px] font-extrabold text-ink">Valstu reitings — kur piedāvāt vispirms</h2>
+        <div className="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-3">
+          {countries.map((c, i) => (
+            <a key={c.code} href={`/admin/leads?view=list&country=${c.code}`} className="group bg-white p-4 transition hover:bg-navy-50/40">
+              <div className="flex items-center gap-2">
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-navy-700 text-[11px] font-extrabold text-white">{i + 1}</span>
+                <span className="text-[14.5px] font-extrabold text-ink">{c.m?.flag} {c.m?.name ?? c.code}</span>
+                <span className="ml-auto text-[18px] font-extrabold tabular-nums text-ink">{c.avg}</span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className={cn("h-full rounded-full", c.avg >= 75 ? "bg-emerald-500" : c.avg >= 55 ? "bg-amber-400" : "bg-slate-300")} style={{ width: `${c.avg}%` }} />
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px]">
+                {c.m && <Pill tone={MARKET_STATUS[c.m.status].tone}>{MARKET_STATUS[c.m.status].label}</Pill>}
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-ink/80">{c.rows.length} kontakti</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-ink/80">{c.emails} e-pasti</span>
+                {c.a > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">{c.a}× A</span>}
+              </div>
+              {c.best && <p className="mt-2 truncate text-[12px] text-muted">Labākais: <b className="text-ink">{c.best.company}</b></p>}
+            </a>
+          ))}
+        </div>
+      </div>
+
+      {(["A", "B", "C"] as const).map((t) =>
+        tiers[t].length === 0 ? null : (
+          <details key={t} open={t !== "C"} className={cn("overflow-hidden rounded-2xl border border-line bg-white shadow-card ring-1", TIER[t].ring)}>
+            <summary className="flex cursor-pointer list-none items-center gap-3 border-b border-line px-5 py-3">
+              <span className={cn("grid h-7 w-7 place-items-center rounded-lg text-[13px] font-extrabold text-white", TIER[t].badge)}>{t}</span>
+              <span>
+                <span className="block text-[15px] font-extrabold text-ink">{TIER[t].label} ({tiers[t].length})</span>
+                <span className="block text-[12px] text-muted">{TIER[t].desc}</span>
+              </span>
+            </summary>
+            <ol>
+              {tiers[t].map((r) => (
+                <li key={r.id} className="grid gap-2 border-b border-line/70 px-5 py-3 last:border-b-0 sm:grid-cols-[2.5rem_1fr_9rem_6rem] sm:items-center">
+                  <span className="text-[12px] font-bold tabular-nums text-muted">#{scored.indexOf(r) + 1}</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-bold text-ink">
+                      {MARKET_BY_CODE[r.country]?.flag} {r.company}
+                      <span className="ml-2 text-[12px] font-medium text-muted">{r.city} · {LEAD_SEGMENTS[r.segment] ?? r.segment}</span>
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap gap-1 text-[11px]">
+                      {r.why.map((w) => (
+                        <span key={w} className={cn("rounded-full px-2 py-0.5 font-semibold", /nav ieteicams|saskaņot|citu zīmolu|Tikai tālrunis/.test(w) ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-ink/75")}>{w}</span>
+                      ))}
+                      {r.status !== "new" && <span className="rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">{LEAD_STATUS[r.status]?.label}</span>}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className={cn("h-full rounded-full", TIER[t].bar)} style={{ width: `${r.score}%` }} /></div>
+                    <span className="w-7 text-right text-[13px] font-extrabold tabular-nums text-ink">{r.score}</span>
+                  </div>
+                  <a href={`/admin/leads?view=list&country=${r.country}&q=${encodeURIComponent(r.company)}`} className="text-right text-[12.5px] font-semibold text-navy-600 hover:underline">{r.email ? "Rakstīt →" : "Atvērt →"}</a>
+                </li>
+              ))}
+            </ol>
+          </details>
+        ),
+      )}
+    </div>
+  );
+}
+
 
 function Markets({ all }: { all: Row[] }) {
   const order = { open: 0, home: 1, partner: 2, zg: 3 } as const;
@@ -157,7 +269,7 @@ function Markets({ all }: { all: Row[] }) {
                 <span>{MARKET_BY_CODE[r.country]?.flag}</span>
                 <span className="font-bold text-ink">{r.company}</span>
                 <span className="text-muted">{r.city}</span>
-                <a href={`/admin/leads?country=${r.country}&q=${encodeURIComponent(r.company)}`} className="ml-auto text-[12.5px] font-semibold text-navy-600 hover:underline">Atvērt →</a>
+                <a href={`/admin/leads?view=list&country=${r.country}&q=${encodeURIComponent(r.company)}`} className="ml-auto text-[12.5px] font-semibold text-navy-600 hover:underline">Atvērt →</a>
               </li>
             ))}
           </ul>
@@ -197,7 +309,7 @@ function Markets({ all }: { all: Row[] }) {
                     {rows.length > 0 && <span className="block text-[11px] text-muted">{rows.filter((r) => r.status !== "new").length} apstrādāti</span>}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {rows.length > 0 && <a href={`/admin/leads?country=${m.code}`} className="text-[12.5px] font-semibold text-navy-600 hover:underline">Kontakti →</a>}
+                    {rows.length > 0 && <a href={`/admin/leads?view=list&country=${m.code}`} className="text-[12.5px] font-semibold text-navy-600 hover:underline">Kontakti →</a>}
                   </td>
                 </tr>
               );
