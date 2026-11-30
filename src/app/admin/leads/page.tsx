@@ -55,7 +55,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         title="Potenciālie klienti"
         actions={
           <div className="flex gap-2">
-            <a href={exportHref} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white px-3.5 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-navy-300">⬇ Eksportēt Excel (CSV)</a>
+            <a href={exportHref} className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3.5 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-navy-300">⬇ Excel (CSV)</a>
             <AddLeadButton defaultCountry={country ?? "LV"} />
           </div>
         }
