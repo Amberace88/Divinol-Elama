@@ -43,6 +43,7 @@ export type Lead = {
   contacted_at: string | null;
   created_at: string;
   updated_at: string;
+  highlight_until?: string | null;
 };
 
 /* ---------- Prioritāšu vērtējums (0–100) ---------- */
@@ -72,3 +73,5 @@ export function leadScore(r: ScoreInput): { score: number; tier: "A" | "B" | "C"
   const score = Math.max(0, Math.min(100, Math.round(s)));
   return { score, tier: score >= 75 ? "A" : score >= 55 ? "B" : "C", why };
 }
+
+export const isHighlighted = (r: { highlight_until?: string | null }) => !!r.highlight_until && new Date(r.highlight_until).getTime() > Date.now();

@@ -1,6 +1,6 @@
 import { Target } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
-import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, leadScore, type Lead } from "@/lib/admin/leads";
+import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, isHighlighted, leadScore, type Lead } from "@/lib/admin/leads";
 import { sp, spEnum, spInt, withParams, type SP } from "@/lib/admin/params";
 import { errorMessage, sanitizeSearch } from "@/lib/admin/server";
 import { FilterBar } from "@/components/admin/FilterBar";
@@ -32,11 +32,12 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   if (segment) query = query.eq("segment", segment);
   if (status) query = query.eq("status", status);
   if (city) query = query.ilike("city", `%${city}%`);
+  if (sp(params, "fresh") === "1") query = query.gt("highlight_until", new Date().toISOString());
   if (q) query = query.or(`company.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%,description.ilike.%${q}%,city.ilike.%${q}%,notes.ilike.%${q}%`);
   const from = (page - 1) * PAGE;
   const [{ data, count, error }, stats] = await Promise.all([
-    query.order("country").order("city", { nullsFirst: false }).order("priority").order("company").range(from, from + PAGE - 1),
-    supabase.from("leads").select("id, country, status, priority, company, city, email, phone, website, notes, segment, description").limit(10000),
+    query.order("country").order("segment_rank").order("priority").order("city", { nullsFirst: false }).order("company").range(from, from + PAGE - 1),
+    supabase.from("leads").select("id, country, status, priority, company, city, email, phone, website, notes, segment, description, highlight_until").limit(10000),
   ]);
   const rows = (data ?? []) as Lead[];
   const all = (stats.data ?? []) as Row[];
@@ -44,7 +45,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   for (const r of all) byCountry.set(r.country, (byCountry.get(r.country) ?? 0) + 1);
   const worked = all.filter((r) => r.status !== "new").length;
   const clients = all.filter((r) => r.status === "client").length;
-  const hasFilters = Boolean(country || segment || status || q || city);
+  const hasFilters = Boolean(country || segment || status || q || city || sp(params, "fresh"));
 
   return (
     <>
@@ -75,6 +76,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <Kpi label="Sazināti / apstrādāti" value={worked} />
         <Kpi label="Kļuvuši par klientiem" value={clients} accent />
       </div>
+      {all.some(isHighlighted) && (
+        <a href={`/admin/leads${withParams(params, { view: "list", fresh: "1", page: null })}`} className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-[13px] font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100">
+          <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-extrabold text-white">JAUNS</span> {all.filter(isHighlighted).length} jauni kontakti — rādīt tikai jaunos →
+        </a>
+      )}
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         <a href={`/admin/leads${withParams(params, { country: null, page: null })}`} className={chip(!country)}>
@@ -119,7 +125,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   );
 }
 
-type Row = { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; phone: string | null; website: string | null; notes: string | null; segment: string; description: string | null };
+type Row = { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; phone: string | null; website: string | null; notes: string | null; segment: string; description: string | null; highlight_until: string | null };
 
 const TIER = {
   A: { label: "A — rakstīt šonedēļ (top 25)", desc: "25 labākie: brīvs vai mājas tirgus, izplatītājs, ir e-pasts — līdz 3 no katras valsts, lai uzreiz pārbaudītu vairākus tirgus.", ring: "ring-emerald-200", badge: "bg-emerald-600", bar: "bg-emerald-500" },
@@ -222,6 +228,7 @@ function Top({ all }: { all: Row[] }) {
                       {r.why.map((w) => (
                         <span key={w} className={cn("rounded-full px-2 py-0.5 font-semibold", /nav ieteicams|saskaņot|citu zīmolu|Tikai tālrunis|bezmaksas/.test(w) ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-ink/75")}>{w}</span>
                       ))}
+                      {isHighlighted(r) && <span className="rounded-full bg-emerald-600 px-2 py-0.5 font-bold text-white">JAUNS</span>}
                       {r.status !== "new" && <span className="rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">{LEAD_STATUS[r.status]?.label}</span>}
                     </p>
                   </div>

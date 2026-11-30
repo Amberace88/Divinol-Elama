@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Building2, ExternalLink, Globe, Mail, MapPin, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
 import { deleteLead, saveLead, setLeadStatus } from "@/lib/admin/actions/leads";
 import { fmtRelative } from "@/lib/admin/format";
-import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, type Lead } from "@/lib/admin/leads";
+import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, isHighlighted, type Lead } from "@/lib/admin/leads";
 import { cn } from "@/lib/utils";
 import { Drawer, useActionRunner, useConfirm } from "../client-ui";
 import { EmailComposer } from "./EmailComposer";
@@ -17,28 +17,39 @@ const host = (u: string) => u.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 export function LeadList({ rows }: { rows: Lead[] }) {
   const [edit, setEdit] = useState<Lead | null>(null);
   const [mail, setMail] = useState<Lead | null>(null);
-  // group by country → city
-  const groups: { key: string; country: string; city: string; items: Lead[] }[] = [];
+  // grupēšana: valsts → kategorija
+  const countries: { country: string; cats: { segment: string; items: Lead[] }[]; n: number; fresh: number }[] = [];
   for (const r of rows) {
-    const key = `${r.country}|${r.city ?? ""}`;
-    const g = groups[groups.length - 1];
-    if (g && g.key === key) g.items.push(r);
-    else groups.push({ key, country: r.country, city: r.city ?? "Pilsēta nav norādīta", items: [r] });
+    let c = countries[countries.length - 1];
+    if (!c || c.country !== r.country) countries.push((c = { country: r.country, cats: [], n: 0, fresh: 0 }));
+    let g = c.cats[c.cats.length - 1];
+    if (!g || g.segment !== r.segment) c.cats.push((g = { segment: r.segment, items: [] }));
+    g.items.push(r);
+    c.n++;
+    if (isHighlighted(r)) c.fresh++;
   }
   return (
     <>
-      {groups.map((g) => (
-        <section key={g.key}>
-          <h3 className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line bg-slate-50/95 px-5 py-2 text-[12px] font-extrabold uppercase tracking-wide text-navy-700 backdrop-blur">
-            <span>{LEAD_COUNTRIES[g.country]?.flag}</span> {LEAD_COUNTRIES[g.country]?.name ?? g.country}
-            <span className="text-muted">·</span> <MapPin className="h-3.5 w-3.5" /> {g.city}
-            <span className="ml-auto font-semibold normal-case tracking-normal text-muted">{g.items.length}</span>
+      {countries.map((c) => (
+        <section key={c.country}>
+          <h3 className="sticky top-0 z-[2] flex items-center gap-2 border-b border-line bg-navy-700 px-5 py-2.5 text-[13px] font-extrabold uppercase tracking-wide text-white">
+            <span>{LEAD_COUNTRIES[c.country]?.flag}</span> {LEAD_COUNTRIES[c.country]?.name ?? c.country}
+            {c.fresh > 0 && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10.5px] tracking-normal">{c.fresh} jauni</span>}
+            <span className="ml-auto font-semibold normal-case tracking-normal text-white/70">{c.n} kontakti</span>
           </h3>
-          <ul>
-            {g.items.map((r) => (
-              <Row key={r.id} r={r} onEdit={() => setEdit(r)} onMail={() => setMail(r)} />
-            ))}
-          </ul>
+          {c.cats.map((g) => (
+            <div key={g.segment}>
+              <h4 className="flex items-center gap-2 border-b border-line bg-slate-50 px-5 py-1.5 text-[12px] font-bold text-navy-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-navy-400" /> {LEAD_SEGMENTS[g.segment] ?? g.segment}
+                <span className="ml-auto font-semibold text-muted">{g.items.length}</span>
+              </h4>
+              <ul>
+                {g.items.map((r) => (
+                  <Row key={r.id} r={r} onEdit={() => setEdit(r)} onMail={() => setMail(r)} />
+                ))}
+              </ul>
+            </div>
+          ))}
         </section>
       ))}
       <LeadDrawer lead={edit} open={!!edit} onClose={() => setEdit(null)} />
@@ -51,14 +62,19 @@ function Row({ r, onEdit, onMail }: { r: Lead; onEdit: () => void; onMail: () =>
   const { run, pending } = useActionRunner();
   const st = LEAD_STATUS[r.status] ?? LEAD_STATUS.new;
   return (
-    <li className="grid gap-3 border-b border-line/70 px-5 py-3.5 last:border-b-0 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_auto]">
+    <li className={cn("grid gap-3 border-b border-line/70 px-5 py-3.5 last:border-b-0 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_auto]", isHighlighted(r) && "border-l-4 border-l-emerald-500 bg-emerald-50/40")}>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className={cn("h-2 w-2 shrink-0 rounded-full", r.priority === 1 ? "bg-red-500" : r.priority === 2 ? "bg-amber-400" : "bg-slate-300")} title={`Prioritāte ${r.priority}`} />
           <button type="button" onClick={onEdit} className="truncate text-left text-[14px] font-bold text-ink hover:text-navy-700 hover:underline">
             {r.company}
           </button>
-          <span className="rounded-md bg-navy-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy-700">{LEAD_SEGMENTS[r.segment] ?? r.segment}</span>
+          {isHighlighted(r) && <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10.5px] font-extrabold text-white">JAUNS</span>}
+          {r.city && (
+            <span className="flex items-center gap-0.5 text-[12px] text-muted">
+              <MapPin className="h-3 w-3" /> {r.city}
+            </span>
+          )}
         </div>
         {r.description && <p className="mt-1 line-clamp-2 text-[12.5px] text-muted">{r.description}</p>}
         {r.address && (
