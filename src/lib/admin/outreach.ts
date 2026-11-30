@@ -4,7 +4,7 @@ export const OUTREACH_LANGS: Record<string, string> = {
 };
 
 type Kind = "partner" | "shop" | "user";
-export const segmentKind = (segment: string): Kind => (segment === "wholesale" ? "partner" : segment === "retail" ? "shop" : "user");
+export const segmentKind = (segment: string): Kind => (segment === "wholesale" || segment === "forestdealer" ? "partner" : segment === "retail" ? "shop" : "user");
 
 type T = {
   subject: Record<Kind, string>;

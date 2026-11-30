@@ -7,6 +7,8 @@ export const LEAD_SEGMENTS: Record<string, string> = {
   retail: "Auto preču veikals",
   workshop: "Autoserviss",
   agri: "Lauksaimniecības tehnika",
+  forestry: "Mežizstrāde / kokzāģētava",
+  forestdealer: "Meža tehnikas / zāģu tirgotājs",
   industry: "Rūpniecība",
   fleet: "Transports / autoparks",
   marine: "Jūras / moto / dārza tehnika",
@@ -47,8 +49,8 @@ export type Lead = {
 
 export type ScoreInput = { country: string; segment: string; priority: number; email: string | null; phone?: string | null; website?: string | null; notes?: string | null; status: string };
 const MARKET_PTS = { open: 34, home: 30, partner: 10, zg: 0 } as const;
-const SEGMENT_PTS: Record<string, number> = { wholesale: 26, fleet: 18, agri: 18, industry: 15, retail: 11, workshop: 8, marine: 8, other: 4 };
-const SEGMENT_WHY: Record<string, string> = { wholesale: "Izplatītājs — viens līgums, daudz veikalu", fleet: "Kravas transports — lieli apjomi", agri: "Lauksaimniecība — sezonāli lieli pasūtījumi", industry: "Rūpniecība — industriālās eļļas", retail: "Veikals — regulāri pasūtījumi" };
+const SEGMENT_PTS: Record<string, number> = { wholesale: 26, fleet: 18, agri: 18, forestry: 18, forestdealer: 24, industry: 15, retail: 11, workshop: 8, marine: 8, other: 4 };
+const SEGMENT_WHY: Record<string, string> = { wholesale: "Izplatītājs — viens līgums, daudz veikalu", fleet: "Kravas transports — lieli apjomi", agri: "Lauksaimniecība — sezonāli lieli pasūtījumi", forestry: "Mežizstrāde — ķēžu un hidrauliskās eļļas lielos apjomos", forestdealer: "Meža tehnikas tirgotājs — pārdod tālāk savējiem klientiem", industry: "Rūpniecība — industriālās eļļas", retail: "Veikals — regulāri pasūtījumi" };
 
 export function leadScore(r: ScoreInput): { score: number; tier: "A" | "B" | "C"; why: string[] } {
   const m = MARKET_BY_CODE[r.country];
