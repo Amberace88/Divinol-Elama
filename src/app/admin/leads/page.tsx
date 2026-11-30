@@ -1,6 +1,6 @@
 import { Target } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
-import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, isHighlighted, leadScore, type Lead } from "@/lib/admin/leads";
+import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, isDue, isHighlighted, leadScore, type Lead } from "@/lib/admin/leads";
 import { sp, spEnum, spInt, withParams, type SP } from "@/lib/admin/params";
 import { errorMessage, sanitizeSearch } from "@/lib/admin/server";
 import { FilterBar } from "@/components/admin/FilterBar";
@@ -32,12 +32,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   if (segment) query = query.eq("segment", segment);
   if (status) query = query.eq("status", status);
   if (city) query = query.ilike("city", `%${city}%`);
+  if (sp(params, "due") === "1") query = query.lte("next_followup_at", new Date().toISOString()).in("status", ["contacted", "interested", "offer"]);
   if (sp(params, "fresh") === "1") query = query.gt("highlight_until", new Date().toISOString());
   if (q) query = query.or(`company.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%,description.ilike.%${q}%,city.ilike.%${q}%,notes.ilike.%${q}%`);
   const from = (page - 1) * PAGE;
   const [{ data, count, error }, stats] = await Promise.all([
     query.order("country").order("segment_rank").order("priority").order("city", { nullsFirst: false }).order("company").range(from, from + PAGE - 1),
-    supabase.from("leads").select("id, country, status, priority, company, city, email, phone, website, notes, segment, description, highlight_until").limit(10000),
+    supabase.from("leads").select("id, country, status, priority, company, city, email, phone, website, notes, segment, description, highlight_until, next_followup_at, contacted_at").limit(10000),
   ]);
   const rows = (data ?? []) as Lead[];
   const all = (stats.data ?? []) as Row[];
@@ -45,13 +46,19 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   for (const r of all) byCountry.set(r.country, (byCountry.get(r.country) ?? 0) + 1);
   const worked = all.filter((r) => r.status !== "new").length;
   const clients = all.filter((r) => r.status === "client").length;
-  const hasFilters = Boolean(country || segment || status || q || city || sp(params, "fresh"));
+  const hasFilters = Boolean(country || segment || status || q || city || sp(params, "fresh") || sp(params, "due"));
+  const exportHref = `/api/admin/leads/export${withParams(params, { view: null, page: null })}`;
 
   return (
     <>
       <PageHeader
         title="Potenciālie klienti"
-        actions={<AddLeadButton defaultCountry={country ?? "LV"} />}
+        actions={
+          <div className="flex gap-2">
+            <a href={exportHref} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white px-3.5 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-navy-300">⬇ Eksportēt Excel (CSV)</a>
+            <AddLeadButton defaultCountry={country ?? "LV"} />
+          </div>
+        }
         description="Vairumtirgotāji, auto preču veikali, servisi un tehnikas uzņēmumi Eiropā, kuriem piedāvāt Divinol produktus. Kontakti no publiskiem uzņēmumu avotiem — pirms sūtīšanas ieteicams pārbaudīt."
       />
 
@@ -125,7 +132,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   );
 }
 
-type Row = { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; phone: string | null; website: string | null; notes: string | null; segment: string; description: string | null; highlight_until: string | null };
+type Row = { id: string; country: string; status: string; priority: number; company: string; city: string | null; email: string | null; phone: string | null; website: string | null; notes: string | null; segment: string; description: string | null; highlight_until: string | null; next_followup_at: string | null; contacted_at: string | null };
 
 const TIER = {
   A: { label: "A — rakstīt šonedēļ (top 25)", desc: "25 labākie: brīvs vai mājas tirgus, izplatītājs, ir e-pasts — līdz 3 no katras valsts, lai uzreiz pārbaudītu vairākus tirgus.", ring: "ring-emerald-200", badge: "bg-emerald-600", bar: "bg-emerald-500" },
@@ -161,8 +168,44 @@ function Top({ all }: { all: Row[] }) {
     })
     .sort((x, y) => y.avg - x.avg || y.rows.length - x.rows.length);
 
+  const due = all.filter(isDue).sort((a, b) => (a.next_followup_at ?? "").localeCompare(b.next_followup_at ?? ""));
+  const funnel = (["contacted", "interested", "offer", "client"] as const).map((s) => [s, all.filter((r) => r.status === s).length] as const);
   return (
     <div className="grid gap-5">
+      <div className="rounded-2xl border border-line bg-white p-4 shadow-card">
+        <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Darba gaita</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+          {funnel.map(([s, n], i) => (
+            <span key={s} className="flex items-center gap-2">
+              {i > 0 && <span className="text-muted">→</span>}
+              <a href={`/admin/leads?view=list&status=${s}`} className="rounded-lg bg-slate-50 px-3 py-1.5 font-semibold text-ink ring-1 ring-line hover:ring-navy-300">
+                {LEAD_STATUS[s].label} <b className="tabular-nums">{n}</b>
+              </a>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {due.length > 0 && (
+        <div className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-card ring-1 ring-red-100">
+          <h2 className="flex items-center gap-2 border-b border-red-100 bg-red-50 px-5 py-3 text-[15px] font-extrabold text-red-800">
+            🔔 Jāsazinās atkārtoti ({due.length})
+            <a href="/admin/leads?view=list&due=1" className="ml-auto text-[12.5px] font-semibold text-red-700 hover:underline">Atvērt visus →</a>
+          </h2>
+          <ul>
+            {due.slice(0, 15).map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-3 border-b border-line/70 px-5 py-2.5 text-[13.5px] last:border-b-0">
+                <span>{MARKET_BY_CODE[r.country]?.flag}</span>
+                <span className="font-bold text-ink">{r.company}</span>
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">{LEAD_STATUS[r.status]?.label}</span>
+                <span className="text-[12px] text-muted">pēdējā saziņa {r.contacted_at ? new Date(r.contacted_at).toLocaleDateString("lv-LV") : "—"}</span>
+                <a href={`/admin/leads?view=list&country=${r.country}&q=${encodeURIComponent(r.company)}`} className="ml-auto text-[12.5px] font-semibold text-navy-600 hover:underline">Rakstīt atkārtoti →</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-4">
         <Kpi label="A — rakstīt šonedēļ" value={tiers.A.length} accent />
         <Kpi label="B — nākamie" value={tiers.B.length} />

@@ -44,6 +44,7 @@ export type Lead = {
   created_at: string;
   updated_at: string;
   highlight_until?: string | null;
+  next_followup_at?: string | null;
 };
 
 /* ---------- Prioritāšu vērtējums (0–100) ---------- */
@@ -75,3 +76,4 @@ export function leadScore(r: ScoreInput): { score: number; tier: "A" | "B" | "C"
 }
 
 export const isHighlighted = (r: { highlight_until?: string | null }) => !!r.highlight_until && new Date(r.highlight_until).getTime() > Date.now();
+export const isDue = (r: { next_followup_at?: string | null; status: string }) => !!r.next_followup_at && ["contacted", "interested", "offer"].includes(r.status) && new Date(r.next_followup_at).getTime() <= Date.now();

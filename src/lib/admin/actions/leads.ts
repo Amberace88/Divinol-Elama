@@ -43,6 +43,9 @@ export async function setLeadStatus(id: string, status: string) {
     if (!LEAD_STATUS[status]) throw new ActionError("Nederīgs statuss");
     const patch: Record<string, unknown> = { status };
     if (status !== "new") patch.contacted_at = new Date().toISOString();
+    // automātisks atgādinājums sazināties atkārtoti
+    const days = { contacted: 7, interested: 3, offer: 5 }[status as "contacted" | "interested" | "offer"];
+    patch.next_followup_at = days ? new Date(Date.now() + days * 86400000).toISOString() : null;
     must(await supabase.from("leads").update(patch).eq("id", id));
     revalidateAdmin();
     return null;

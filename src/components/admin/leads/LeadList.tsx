@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Building2, ExternalLink, Globe, Mail, MapPin, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
 import { deleteLead, saveLead, setLeadStatus } from "@/lib/admin/actions/leads";
 import { fmtRelative } from "@/lib/admin/format";
-import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, isHighlighted, type Lead } from "@/lib/admin/leads";
+import { LEAD_COUNTRIES, LEAD_SEGMENTS, LEAD_STATUS, isDue, isHighlighted, type Lead } from "@/lib/admin/leads";
 import { cn } from "@/lib/utils";
 import { Drawer, useActionRunner, useConfirm } from "../client-ui";
 import { EmailComposer } from "./EmailComposer";
@@ -127,6 +127,11 @@ function Row({ r, onEdit, onMail }: { r: Lead; onEdit: () => void; onMail: () =>
           ))}
         </select>
         {r.contacted_at && <span className="text-[11px] text-muted">pēdējo reizi {fmtRelative(r.contacted_at)}</span>}
+        {r.next_followup_at && ["contacted", "interested", "offer"].includes(r.status) && (
+          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", isDue(r) ? "bg-red-600 text-white" : "bg-amber-50 text-amber-800")}>
+            🔔 {isDue(r) ? "Jāatgādina tagad" : `Atgādināt ${new Date(r.next_followup_at).toLocaleDateString("lv-LV")}`}
+          </span>
+        )}
         <button type="button" onClick={onMail} className={btn("primary", "sm")}>
           <Mail className="h-3.5 w-3.5" /> Uzrakstīt e-pastu
         </button>
